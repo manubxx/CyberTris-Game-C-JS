@@ -1,0 +1,679 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <title>CYBERTRIS</title>
+    <meta charset="UTF-8">
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        /* --- CYBERPUNK UI STYLES --- */
+        :root {
+            --neon-blue: #00f3ff;
+            --neon-pink: #ff00ff;
+            /* Sfondo semitrasparente per vedere la matrice dietro */
+            --bg-dark: rgba(10, 10, 16, 0.85); 
+        }
+        body { margin: 0; overflow: hidden; font-family: 'Orbitron', sans-serif; background-color: #000; color: var(--neon-blue); }
+        
+        /* Effetto Scanline CRT */
+        body::after {
+            content: ""; position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
+            background: repeating-linear-gradient(0deg, rgba(0,0,0,0.1) 0px, rgba(0,0,0,0.1) 1px, transparent 1px, transparent 2px);
+            pointer-events: none; z-index: 999; opacity: 0.5;
+        }
+
+        #ui { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; display: flex; justify-content: center; align-items: center; }
+        
+        #lobbyPanel { 
+            pointer-events: auto; 
+            background: var(--bg-dark);
+            border: 2px solid var(--neon-blue);
+            box-shadow: 0 0 30px rgba(0, 243, 255, 0.15), inset 0 0 20px rgba(0,243,255,0.1);
+            width: 900px; height: 700px;
+            display: flex; flex-direction: column; overflow: hidden;
+            backdrop-filter: blur(10px);
+            border-radius: 4px;
+        }
+
+        /* --- BOTTONE GUIDA GLOBALE (HEADER) --- */
+        #sysGuideBtn {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            z-index: 500; /* Sopra a tutto lo sfondo, ma sotto ai pannelli attivi */
+            pointer-events: auto; /* Abilita il click */
+            background: rgba(0, 0, 0, 0.7);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            color: #aaa;
+            font-size: 11px;
+            letter-spacing: 2px;
+            padding: 8px 15px;
+            backdrop-filter: blur(4px);
+            transition: 0.3s;
+        }
+        #sysGuideBtn:hover {
+            border-color: var(--neon-pink);
+            color: var(--neon-pink);
+            box-shadow: 0 0 15px rgba(255, 0, 255, 0.3);
+            background: rgba(0, 0, 0, 0.9);
+            transform: scale(1.05);
+        }
+
+        /* --- PAGINA DOCUMENTAZIONE (Overlay) --- */
+        #docPanel {
+            position: fixed; /* Fisso rispetto allo schermo */
+            top: 0; left: 0; width: 100vw; height: 100vh;
+            background: rgba(0, 0, 0, 0.9); /* Sfondo quasi nero */
+            backdrop-filter: blur(10px);
+            z-index: 2000; /* Sopra a tutto, anche al bottone guida */
+            display: none; /* Nascosto di default */
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .doc-container {
+            width: 800px; height: 80%;
+            background: rgba(10, 10, 16, 0.95);
+            border: 1px solid var(--neon-pink);
+            box-shadow: 0 0 50px rgba(255, 0, 255, 0.15);
+            display: flex; flex-direction: column;
+            border-radius: 4px;
+        }
+
+        .doc-header {
+            padding: 20px;
+            border-bottom: 1px solid var(--neon-pink);
+            background: rgba(255, 0, 255, 0.05);
+            display: flex; justify-content: space-between; align-items: center;
+        }
+        
+        .doc-title { font-size: 18px; color: #fff; letter-spacing: 3px; font-weight: bold; }
+        
+        .doc-body {
+            flex: 1; padding: 40px; overflow-y: auto;
+            color: #ccc; font-size: 14px; line-height: 1.8; text-align: justify;
+        }
+
+        /* Stile del testo nella guida */
+        .doc-body h2 { color: var(--neon-pink); border-bottom: 1px dashed var(--neon-pink); padding-bottom: 10px; margin-top: 0; }
+        .doc-body h3 { color: var(--neon-blue); margin-top: 30px; margin-bottom: 10px; text-transform: uppercase; letter-spacing: 1px; }
+        .doc-body li { margin-bottom: 8px; }
+        .tag { background: rgba(0, 243, 255, 0.1); border: 1px solid var(--neon-blue); padding: 2px 6px; font-size: 10px; color: var(--neon-blue); border-radius: 4px; margin-right: 5px; }
+
+        /* Scrollbar personalizzata per la doc */
+        .doc-body::-webkit-scrollbar { width: 8px; }
+        .doc-body::-webkit-scrollbar-thumb { background: var(--neon-pink); border-radius: 4px; }
+        .doc-body::-webkit-scrollbar-track { background: #111; }
+
+        #topBar { 
+            background: rgba(0,0,0,0.6); padding: 20px; display: flex; align-items: center; gap: 15px; 
+            border-bottom: 1px solid var(--neon-blue); flex-shrink: 0;
+        }
+        label { font-weight: bold; letter-spacing: 2px; color: var(--neon-pink); text-shadow: 0 0 5px var(--neon-pink); }
+        input { 
+            padding: 10px; background: rgba(0,0,0,0.5); border: 1px solid var(--neon-blue); color: var(--neon-blue); 
+            font-family: 'Orbitron'; letter-spacing: 1px; outline: none; width: 150px;
+        }
+        input:focus { box-shadow: 0 0 15px var(--neon-blue); background: rgba(0,243,255,0.1); }
+
+        button { 
+            padding: 10px 20px; border: 1px solid var(--neon-blue); background: rgba(0,243,255,0.05);
+            color: var(--neon-blue); cursor: pointer; font-weight: bold; font-family: 'Orbitron';
+            text-transform: uppercase; letter-spacing: 1px; transition: 0.2s; font-size: 12px;
+        }
+        button:hover { background: var(--neon-blue); color: #000; box-shadow: 0 0 20px var(--neon-blue); }
+        .btn-create { border-color: var(--neon-pink); color: var(--neon-pink); background: rgba(255,0,255,0.05); }
+        .btn-create:hover { background: var(--neon-pink); color: #000; box-shadow: 0 0 20px var(--neon-pink); }
+        
+        /* Area Liste */
+        #listsContainer { display: flex; flex: 1; overflow: hidden; border-bottom: 1px solid var(--neon-blue); }
+        .list-section { flex: 1; display: flex; flex-direction: column; border-right: 1px solid rgba(0, 243, 255, 0.3); }
+        .list-section:last-child { border-right: none; }
+        .list-header { 
+            padding: 12px; background: rgba(0,243,255,0.1); font-weight: bold; text-align: center; letter-spacing: 3px; 
+            font-size: 14px; text-shadow: 0 0 5px var(--neon-blue);
+        }
+        .scroll-area { flex: 1; overflow-y: auto; padding: 10px; }
+        .scroll-area::-webkit-scrollbar { width: 6px; }
+        .scroll-area::-webkit-scrollbar-thumb { background: var(--neon-blue); }
+        .scroll-area::-webkit-scrollbar-track { background: rgba(0,0,0,0.5); }
+
+        .game-row { 
+            background: rgba(0,0,0,0.4); border: 1px solid rgba(0,243,255,0.2);
+            padding: 12px; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center;
+            transition: 0.2s;
+        }
+        .game-row:hover { border-color: var(--neon-blue); background: rgba(0,243,255,0.05); }
+        
+        /* Layout Info Partita */
+        .game-info {
+            display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 4px;
+        }
+        .game-title { font-weight: bold; color: #fff; font-size: 14px; letter-spacing: 1px; }
+        .game-host { font-size: 10px; color: var(--neon-blue); opacity: 0.7; text-transform: uppercase; }
+        .status-wait { color: var(--neon-pink); animation: pulse 1.5s infinite; font-size: 11px; letter-spacing: 1px; }
+
+        /* Notifiche */
+        #notificationsPanel {
+            height: 160px; background: rgba(0, 0, 0, 0.8);
+            display: flex; flex-direction: column; flex-shrink: 0;
+        }
+        .notif-header {
+            padding: 8px 15px; background: rgba(255, 0, 255, 0.15); 
+            color: var(--neon-pink); font-size: 12px; letter-spacing: 2px; font-weight: bold;
+            border-bottom: 1px solid var(--neon-pink);
+            display: flex; justify-content: space-between; align-items: center;
+        }
+        .notif-content {
+            flex: 1; overflow-y: auto; padding: 10px;
+            display: flex; flex-direction: column; gap: 8px;
+        }
+        .notif-item {
+            background: rgba(20, 20, 30, 0.9); border-left: 4px solid var(--neon-pink);
+            padding: 10px; display: flex; justify-content: space-between; align-items: center;
+            animation: slideIn 0.3s ease-out;
+        }
+        .notif-text { font-size: 13px; color: #fff; }
+        .notif-actions { display: flex; gap: 10px; }
+        
+        .btn-accept { border-color: #0f0; color: #0f0; padding: 5px 10px; font-size: 11px; }
+        .btn-accept:hover { background: #0f0; color: #000; box-shadow: 0 0 10px #0f0; }
+        .btn-reject { border-color: #f00; color: #f00; padding: 5px 10px; font-size: 11px; }
+        .btn-reject:hover { background: #f00; color: #000; box-shadow: 0 0 10px #f00; }
+
+        @keyframes slideIn { from { transform: translateX(-20px); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+
+        /* HUD GIOCO */
+        #gameHUD { 
+            position: absolute; top: 30px; left: 50%; transform: translateX(-50%); 
+            background: var(--bg-dark); border: 2px solid var(--neon-pink);
+            box-shadow: 0 0 30px var(--neon-pink);
+            padding: 25px 50px; pointer-events: auto; display: none; text-align: center;
+            border-radius: 4px;
+        }
+        #statusText { font-size: 28px; font-weight: bold; display: block; margin-bottom: 10px; letter-spacing: 3px; text-shadow: 0 0 10px currentColor; }
+        .btn-quit { border-color: red; color: red; background: rgba(255,0,0,0.1); margin-top: 20px;}
+        .btn-quit:hover { background: red; color: black; box-shadow: 0 0 20px red; }
+
+        @keyframes pulse { 0% { opacity: 0.5; } 50% { opacity: 1; } 100% { opacity: 0.5; } }
+    </style>
+</head>
+<body>
+
+    <div id="canvas-container"></div>
+    <div id="docPanel">
+        <div class="doc-container">
+            <div class="doc-header">
+                <span class="doc-title">/// DOCUMENTAZIONE DI PROGETTO: CYBERTRIS</span>
+                <button class="btn-quit" onclick="toggleDoc(false)" style="margin:0; border-color:var(--neon-pink); color:var(--neon-pink);">CHIUDI X</button>
+            </div>
+            
+            <div class="doc-body">
+                <h2>1. INTRODUZIONE E OBIETTIVI</h2>
+                <p>Il progetto <strong>CYBERTRIS</strong> è un sistema Client-Server per il gioco del Tris multiplayer. L'obiettivo è stato sviluppare un'architettura robusta per gestire partite concorrenti, garantendo coerenza dei dati e comunicazione fluida.</p>
+                <p>Il sistema rispetta i seguenti requisiti:</p>
+                <ul>
+                    <li><span class="tag">SERVER MULTI-CLIENT</span> Gestione concorrente tramite Thread POSIX.</li>
+                    <li><span class="tag">LOGICA DI GIOCO</span> Arbitraggio delle regole e verifica vittoria lato server.</li>
+                    <li><span class="tag">MACCHINA A STATI</span> Gestione stati (Attesa, In Corso, Terminata).</li>
+                    <li><span class="tag">INTERFACCIA 3D</span> Client web con rendering Three.js.</li>
+                    <li><span class="tag">DOCKER</span> Containerizzazione per il deployment.</li>
+                </ul>
+
+                <h3>2. ARCHITETTURA DEL SISTEMA</h3>
+                <p>È stata adottata un'architettura ibrida a tre livelli per colmare il divario tra Web e System Programming:</p>
+                <ul>
+                    <li><strong>Game Server (Backend C):</strong> Il nucleo del sistema. Scritto in C puro, usa socket TCP e gestisce la memoria condivisa. Porta: <code>12345</code>.</li>
+                    <li><strong>Node.js Bridge (Middleware):</strong> Proxy trasparente che traduce i WebSocket del browser in socket TCP grezzi per il server C. Porta: <code>8080</code>.</li>
+                    <li><strong>Client Grafico (Frontend):</strong> Single Page Application (SPA) che renderizza lo stato del gioco.</li>
+                </ul>
+                <div style="background:rgba(0,0,0,0.3); padding:10px; border-left:2px solid var(--neon-blue); margin:10px 0; font-family:monospace; color:#aaa;">
+                    [ Browser ] &lt;--(WS)--&gt; [ Bridge ] &lt;--(TCP)--&gt; [ Server C ]
+                </div>
+
+                <h3>3. SCELTE IMPLEMENTATIVE: SERVER (C)</h3>
+                <p>Il server massimizza l'efficienza tramite il modello <strong>Thread-per-Client</strong>:</p>
+                <ul>
+                    <li><strong>Multithreading:</strong> Ogni client è gestito da un thread <code>pthread_create</code> dedicato, garantendo che un utente lento non blocchi il sistema.</li>
+                    <li><strong>Sincronizzazione:</strong> L'accesso agli array globali <code>games</code> e <code>players</code> è protetto da Mutex (<code>pthread_mutex_lock</code>) per prevenire Race Conditions.</li>
+                    <li><strong>Stati:</strong> Ogni partita evolve tra <code>EMPTY</code>, <code>WAITING</code>, <code>PLAYING</code> e <code>FINISHED</code>.</li>
+                </ul>
+
+                <h3>4. SCELTE IMPLEMENTATIVE: CLIENT</h3>
+                <p>L'interfaccia si distacca dai form standard per un'esperienza immersiva:</p>
+                <ul>
+                    <li><strong>Rendering 3D:</strong> Uso di <em>Three.js</em> per la scacchiera. L'input è gestito tramite <strong>Raycasting</strong> (proiezione del mouse nello spazio 3D).</li>
+                    <li><strong>Comunicazione Asincrona:</strong> Non c'è polling. Il client reagisce a eventi "Push" dal server per aggiornare l'UI in tempo reale.</li>
+                </ul>
+
+                <h3>5. PROTOCOLLO DI COMUNICAZIONE</h3>
+                <p>Protocollo testuale custom su TCP:</p>
+                
+                <table style="width:100%; border-collapse:collapse; margin-top:10px; font-size:12px; color:#ccc;">
+                    <tr style="border-bottom:1px solid var(--neon-blue); color:var(--neon-blue);">
+                        <th style="text-align:left; padding:5px;">DIREZIONE</th>
+                        <th style="text-align:left; padding:5px;">COMANDO</th>
+                        <th style="text-align:left; padding:5px;">DESCRIZIONE</th>
+                    </tr>
+                    <tr>
+                        <td style="padding:5px; color:#888;">CLIENT -> SERVER</td>
+                        <td style="padding:5px;"><code style="color:#fff;">CREATE &lt;nome&gt;</code></td>
+                        <td style="padding:5px;">Crea nuova stanza WAITING.</td>
+                    </tr>
+                    <tr>
+                        <td style="padding:5px; color:#888;">CLIENT -> SERVER</td>
+                        <td style="padding:5px;"><code style="color:#fff;">JOIN &lt;id&gt;</code></td>
+                        <td style="padding:5px;">Richiede accesso a una stanza.</td>
+                    </tr>
+                    <tr>
+                        <td style="padding:5px; color:#888;">CLIENT -> SERVER</td>
+                        <td style="padding:5px;"><code style="color:#fff;">MOVE &lt;id&gt; &lt;pos&gt;</code></td>
+                        <td style="padding:5px;">Gioca mossa in pos 0-8.</td>
+                    </tr>
+                    <tr>
+                        <td style="padding:5px; color:#888;">SERVER -> CLIENT</td>
+                        <td style="padding:5px;"><code style="color:#fff;">INVITE &lt;id&gt;...</code></td>
+                        <td style="padding:5px;">Broadcast nuova partita creata.</td>
+                    </tr>
+                    <tr>
+                        <td style="padding:5px; color:#888;">SERVER -> CLIENT</td>
+                        <td style="padding:5px;"><code style="color:#fff;">PLAYED &lt;pos&gt; &lt;sym&gt;</code></td>
+                        <td style="padding:5px;">Notifica mossa avvenuta.</td>
+                    </tr>
+                </table>
+
+                <h3>6. FUNZIONALITÀ AVANZATE</h3>
+                <ul>
+                    <li><strong>Handshake a 3 vie:</strong> Il creatore ha il controllo totale. Flusso: <code>JOIN</code> (Richiesta) -> <code>REQUEST</code> (Notifica Host) -> <code>ACCEPT</code> (Start).</li>
+                    <li><strong>Rematch Asimmetrico:</strong> Solo il vincitore può richiedere la rivincita. Se accetta, il server ricicla lo slot, espelle il perdente e imposta il vincitore come nuovo Host.</li>
+                </ul>
+
+                <h3>7. DEPLOYMENT & DOCKER</h3>
+                <p>Il progetto è "Cloud-Ready". Il file <code>docker-compose.yml</code> orchestra i container <code>server_c</code> e <code>client_bridge</code> su una rete virtuale interna, isolando il traffico di gioco.</p>
+
+                <div style="margin-top: 50px; border-top: 1px dashed #444; padding-top: 20px; font-size: 11px; color: #666; text-align: center;">
+                    CREATO DA : <br>
+                    PIERA DI FUSCO - N86005835 <br>
+                    NOME COGNOME - MATRICOLA <br>
+                    CORSO DI LABORATORIO DISISTEMI OPERATIVI
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="ui">
+        <button id="sysGuideBtn" onclick="toggleDoc(true)">[ ? ] DOCUMENTATION</button>
+        <div id="lobbyPanel">
+            <div id="topBar">
+                <label>OPERATORE:</label>
+                <input type="text" id="nameInput" value="Runner" maxlength="15">
+                <button onclick="setName()">LINK</button>
+                <div style="flex:1"></div> 
+                <button class="btn-create" onclick="createGame()">[+] NUOVA MATRICE</button>
+            </div>
+
+            <div id="listsContainer">
+                <div class="list-section">
+                    <div class="list-header">TUOI SISTEMI</div>
+                    <div id="myGamesList" class="scroll-area"></div>
+                </div>
+                <div class="list-section">
+                    <div class="list-header">RETE GLOBALE</div>
+                    <div id="publicGamesList" class="scroll-area"></div>
+                </div>
+            </div>
+
+            <div id="notificationsPanel">
+                <div class="notif-header">
+                    <span>LOG TRASMISSIONI IN INGRESSO</span>
+                    <span style="font-size:10px; opacity:0.7">LIVE FEED</span>
+                </div>
+                <div id="notifContent" class="notif-content">
+                    <div style="color:gray; font-size:11px; text-align:center; padding-top:10px;">
+                        Nessuna richiesta di connessione attiva...
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div id="gameHUD">
+            <span id="statusText">ATTESA CONNESSIONE...</span>
+            <button id="leaveBtn" class="btn-quit" onclick="leaveGame()">DISCONNETTI</button>
+        </div>
+    </div>
+
+    <script type="importmap">
+        { "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js", "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/" } }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+        import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+        import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+
+        // --- VARIABILI GLOBALI ---
+        let ws;
+        let myName = "Runner_" + Math.floor(Math.random() * 999);
+        document.getElementById("nameInput").value = myName;
+        let currentGameId = -1;
+        let mySymbol = null; 
+        let isMyTurn = false;
+        let refreshInterval = null;
+
+        // --- SCENA 3D ---
+        const scene = new THREE.Scene();
+        scene.fog = new THREE.FogExp2(0x000000, 0.015);
+        const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 200);
+        camera.position.set(0, 8, 6); camera.lookAt(0, 0, 0);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setClearColor(0x000000);
+        document.getElementById('canvas-container').appendChild(renderer.domElement);
+
+        const renderScene = new RenderPass(scene, camera);
+        const bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 2.5, 0.4, 0.1);
+        const composer = new EffectComposer(renderer);
+        composer.addPass(renderScene);
+        composer.addPass(bloomPass);
+
+        scene.add(new THREE.AmbientLight(0x111111));
+        const blueLight = new THREE.PointLight(0x00f3ff, 2, 50); blueLight.position.set(-10, 10, 0); scene.add(blueLight);
+        const pinkLight = new THREE.PointLight(0xff00ff, 2, 50); pinkLight.position.set(10, 5, 5); scene.add(pinkLight);
+
+        // --- AMBIENTE VISIBILE ---
+        const worldGeo = new THREE.SphereGeometry(100, 64, 64);
+        const worldMat = new THREE.MeshBasicMaterial({ 
+            color: 0x0044ff, wireframe: true, transparent: true, opacity: 0.3 // Aumentato
+        });
+        const worldSphere = new THREE.Mesh(worldGeo, worldMat); scene.add(worldSphere);
+
+        const gridHelper = new THREE.GridHelper(50, 50, 0xff00ff, 0x00f3ff);
+        gridHelper.position.y = -0.5; gridHelper.material.opacity = 0.4; // Aumentato
+        gridHelper.material.transparent = true; scene.add(gridHelper);
+
+        // --- TASTIERA ---
+        const cells = []; 
+        const matIdle = new THREE.MeshStandardMaterial({ color: 0x333333, roughness: 0.4, metalness: 0.6, emissive: 0x222222, emissiveIntensity: 0.5 });
+        const matHover = new THREE.MeshStandardMaterial({ color: 0x666666, roughness: 0.2, metalness: 0.8, emissive: 0xffffff, emissiveIntensity: 0.3 });
+        const matLedX = new THREE.MeshStandardMaterial({ color: 0xff0055, roughness: 0.2, metalness: 0.5, emissive: 0xff0055, emissiveIntensity: 0.5 });
+        const matLedO = new THREE.MeshStandardMaterial({ color: 0x00f3ff, roughness: 0.2, metalness: 0.5, emissive: 0x00f3ff, emissiveIntensity: 0.5 });
+        const matRing = new THREE.MeshBasicMaterial({ color: 0x004466 });
+        const clickables = [];
+        for(let i=0; i<9; i++) {
+            const group = new THREE.Group();
+            const x = (i % 3) - 1; const z = Math.floor(i / 3) - 1;
+            const spacing = 1.6;
+            group.position.set(x * spacing, 0, z * spacing);
+
+            const ringMesh = new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.02, 16, 32), matRing);
+            ringMesh.rotation.x = Math.PI / 2; ringMesh.position.y = -0.18; group.add(ringMesh);
+
+            const bodyMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.7, 0.15, 32), matIdle.clone());
+            bodyMesh.position.y = -0.05; bodyMesh.userData = { index: i, state: 'EMPTY' }; group.add(bodyMesh);
+
+            const capMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.62, 0.05, 32), matIdle.clone()); 
+            capMesh.position.y = 0.05; capMesh.raycast = () => {}; group.add(capMesh);
+            bodyMesh.userData.cap = capMesh; 
+
+            scene.add(group); cells.push(bodyMesh); 
+        }
+
+        // --- INTERAZIONE ---
+        const raycaster = new THREE.Raycaster();
+        const pointer = new THREE.Vector2();
+
+        function onPointerMove(e) { pointer.x = (e.clientX/window.innerWidth)*2 - 1; pointer.y = -(e.clientY/window.innerHeight)*2 + 1; }
+        
+        function onClick(e) {
+            if (document.getElementById("lobbyPanel").style.display !== "none") return; // Blocco Lobby
+            raycaster.setFromCamera(pointer, camera);
+            const intersects = raycaster.intersectObjects(cells);
+            if (intersects.length > 0) {
+                const obj = intersects[0].object;
+                obj.parent.position.y = -0.1; setTimeout(() => obj.parent.position.y = 0, 100);
+                if (currentGameId === -1 || !isMyTurn || obj.userData.state !== 'EMPTY') return; 
+                send(`MOVE ${currentGameId} ${obj.userData.index}`);
+            }
+        }
+        window.addEventListener('pointermove', onPointerMove);
+        window.addEventListener('click', onClick);
+        window.addEventListener('resize', () => { camera.aspect=window.innerWidth/window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight); composer.setSize(window.innerWidth, window.innerHeight); });
+
+        function animate() {
+            requestAnimationFrame(animate);
+            worldSphere.rotation.y += 0.0005; worldSphere.rotation.x += 0.0002;
+            const lobbyVisible = document.getElementById("lobbyPanel").style.display !== "none";
+            if (!lobbyVisible) {
+                raycaster.setFromCamera(pointer, camera);
+                const intersects = raycaster.intersectObjects(cells);
+                cells.forEach(c => { if (c.userData.state === 'EMPTY') { c.material = matIdle; if(c.userData.cap) c.userData.cap.material = matIdle; } });
+                if (intersects.length > 0 && isMyTurn && currentGameId !== -1) {
+                    const h = intersects[0].object;
+                    if (h.userData.state === 'EMPTY') { h.material = matHover; if(h.userData.cap) h.userData.cap.material = matHover; }
+                }
+            }
+            composer.render();
+        }
+        animate();
+
+        // --- RETE ---
+        function connect() {
+            ws = new WebSocket('ws://localhost:8080'); 
+            ws.onopen = () => { console.log("LINK OK"); send("NAME " + myName); send("LIST"); 
+                refreshInterval = setInterval(() => { if(currentGameId === -1) { document.getElementById("myGamesList").innerHTML=""; document.getElementById("publicGamesList").innerHTML=""; send("LIST"); } }, 3000); 
+            };
+            ws.onmessage = (e) => { e.data.toString().split('\n').forEach(msg => { if(msg.trim()) processMessage(msg.trim()); }); };
+            ws.onclose = () => { clearInterval(refreshInterval); alert("UPLINK LOST"); };
+        }
+        function send(cmd) { if(ws && ws.readyState === WebSocket.OPEN) ws.send(cmd); }
+
+        function processMessage(msg) {
+            const parts = msg.split(" ");
+            {/*if (msg.startsWith("INVITE") && parts[2] === myName) { currentGameId = parseInt(parts[1]); addGameToList(currentGameId, parts.slice(3).join(" "), parts[2]); }*/}
+            if (msg.startsWith("INVITE")) {
+    const newGameId = parseInt(parts[1]);
+    const creatorName = parts[2];
+    const gameTitle = parts.slice(3).join(" ");
+
+    // Se sono io il creatore, salvo l'ID come mia partita corrente
+    if (creatorName === myName) {
+        currentGameId = newGameId;
+    }
+    
+    // In OGNI caso (mia o altrui), aggiungo la partita alla lista visiva
+    // Questo risolve il problema che non vedevi le partite degli altri mentre giocavi
+    addGameToList(newGameId, gameTitle, creatorName);
+}
+            else if (msg.startsWith("GAME ") && parseInt(parts[2]) === 1) addGameToList(parts[1], parts.slice(4).join(" "), parts[3]);
+            else if (msg.startsWith("GAMESTART")) {
+                const startedId = parts[1];
+                const row = document.getElementById("row-" + startedId);
+                if (row) row.remove(); // Rimuove la riga dalla lista pubblica
+                
+                // Se sono io uno dei giocatori, passo all'HUD (codice esistente spostato qui sotto per pulizia)
+                // Nota: Il server manda ANCHE un messaggio "START" privato ai giocatori, 
+                // quindi la gestione del cambio schermata la lasciamo al blocco "START" più sotto.
+                // Qui ci preoccupiamo solo di pulire la lista.
+            }
+
+            // --- GESTIONE UPDATE (Quando qualcuno abbandona la lobby) ---
+            else if (msg.startsWith("UPDATE")) {
+                // Pulisce le liste e chiede un refresh completo
+                document.getElementById("myGamesList").innerHTML = ""; 
+                document.getElementById("publicGamesList").innerHTML = ""; 
+                send("LIST");
+            }
+            else if (msg.startsWith("REQUEST")) {
+                addNotification(parts[1], parts[3]); // Notifica Smart
+            }
+
+            else if (msg.startsWith("START")) {
+                document.getElementById("lobbyPanel").style.display = "none"; document.getElementById("gameHUD").style.display = "block"; resetBoard3D();
+                if (msg.includes("You are X")) { mySymbol = 'X'; isMyTurn = true; updateHUD("TUO TURNO (X)", "#ff0055"); } else { mySymbol = 'O'; isMyTurn = false; updateHUD("ATTENDI INPUT NEMICO...", "#00f3ff"); }
+            }
+            else if (msg.startsWith("PLAYED")) {
+                lightUpCell(parseInt(parts[1]), parts[2]); isMyTurn = (parts[2] !== mySymbol);
+                updateHUD(isMyTurn ? "TUO TURNO" : "ELABORAZIONE NEMICA...", isMyTurn ? "#00f3ff" : "#555");
+            }
+            // --- SOSTITUISCI IL BLOCCO WIN/LOSE/DRAW CON QUESTO ---
+else if (msg.startsWith("WIN") || msg.startsWith("LOSE") || msg.startsWith("DRAW")) {
+    let isWinner = !msg.startsWith("LOSE"); 
+    
+    let res = msg.startsWith("WIN") ? "VITTORIA" : (msg.startsWith("LOSE") ? "HAI PERSO" : "STALLO");
+    let color = msg.startsWith("WIN") ? "#00f3ff" : "#ff00ff";
+    
+    // Aggiorna il testo principale (Vittoria/Sconfitta)
+    updateHUD(res, color);
+
+    // Gestione differenziata
+    const statusText = document.getElementById("statusText");
+    const leaveBtn = document.getElementById("leaveBtn");
+
+    if (isWinner) {
+        // SE HAI VINTO: Aggiungiamo il bottone RIVINCITA sotto al testo
+        const btnRematch = document.createElement("button");
+        btnRematch.innerText = "GIOCA DI NUOVO";
+        btnRematch.className = "btn-accept"; // Usiamo lo stile verde neon esistente
+        btnRematch.style.marginTop = "15px";
+        btnRematch.style.fontSize = "14px";
+        btnRematch.style.padding = "10px 20px";
+        btnRematch.style.display = "block";
+        btnRematch.style.margin = "15px auto"; // Centrato
+        
+        btnRematch.onclick = () => {
+             send("REMATCH");
+             btnRematch.remove(); // Rimuovi bottone per evitare doppi click
+             updateHUD("CREAZIONE RIVINCITA...", "#aaa");
+        };
+        
+        statusText.appendChild(btnRematch);
+        
+        // Il bottone disconnetti rimane come opzione di uscita
+        leaveBtn.innerText = "ESCI ALLA LOBBY";
+        
+    } else {
+        // SE HAI PERSO: Cambiamo solo il testo del bottone di uscita per chiarezza
+        leaveBtn.innerText = "TORNA ALLA LOBBY";
+    }
+}
+            else if (msg.startsWith("OK Rematch")) { resetBoard3D(); updateHUD("ATTESA CONNESSIONE...", "#aaa"); }
+        }
+
+        // --- DOM MANIPULATION ---
+        function lightUpCell(i, t) {
+            const c = cells[i], cap = c.userData.cap;
+            c.userData.state = t; c.material = (t==='X'?matLedX:matLedO); cap.material = (t==='X'?matLedX:matLedO);
+            c.parent.position.y = -0.1; setTimeout(()=>c.parent.position.y=0, 150);
+        }
+        function resetBoard3D() { cells.forEach(c => { c.userData.state = 'EMPTY'; c.material = matIdle; c.userData.cap.material = matIdle; }); }
+        function updateHUD(t, c) { const e = document.getElementById("statusText"); e.innerText = t; e.style.color = c; e.style.textShadow = `0 0 20px ${c}`; }
+
+        function addGameToList(id, title, creator) {
+            if (document.getElementById("row-"+id)) return;
+            const isMine = (creator === myName);
+            const row = document.createElement("div"); row.className = "game-row"; row.id = "row-"+id;
+            
+            const hostInfo = isMine ? "" : `<span class="game-host">HOST: ${creator}</span>`;
+            row.innerHTML = `<div class="game-info"><span class="game-title">${title}</span>${hostInfo}</div>`;
+            
+            if(isMine) { 
+                row.innerHTML += `<span class="status-wait">[HOSTING]</span>`; 
+                document.getElementById("myGamesList").appendChild(row); 
+            } else { 
+                // --- MODIFICA QUI PER IL BOTTONE ANTI-SPAM ---
+                const btn = document.createElement("button"); 
+                btn.innerText = "LINK"; 
+                
+                btn.onclick = () => { 
+                    // 1. Disabilita il bottone
+                    btn.disabled = true;
+                    // 2. Cambia testo e stile (opzionale: stile grigio)
+                    btn.innerText = "RICHIESTO...";
+                    btn.style.opacity = "0.5";
+                    btn.style.cursor = "not-allowed";
+                    
+                    // 3. Imposta ID e invia comando
+                    currentGameId = id; 
+                    send(`JOIN ${id}`); 
+                };
+                
+                const c = document.createElement("div"); c.appendChild(btn); row.appendChild(c); 
+                document.getElementById("publicGamesList").appendChild(row); 
+            }
+        }
+
+        window.toggleDoc = (show) => {
+            const doc = document.getElementById("docPanel");
+            // Usiamo flex per centrare il contenuto
+            doc.style.display = show ? "flex" : "none"; 
+        };
+
+        // Cerca la funzione addNotification nel tuo file index.html e sostituiscila con questa:
+function addNotification(gid, playerName) {
+    const container = document.getElementById("notifContent");
+    if(container.innerText.includes("Nessuna richiesta")) container.innerHTML = "";
+    
+    // --- RECUPERO TITOLO PARTITA ---
+    const gameRow = document.getElementById("row-" + gid);
+    let gameTitle = "ID #" + gid;
+    if (gameRow) gameTitle = gameRow.querySelector(".game-title").innerText;
+    // -------------------------------
+
+    const item = document.createElement("div");
+    item.className = "notif-item"; item.id = "notif-" + gid;
+    
+    item.innerHTML = `
+        <div class="notif-text">
+            <span style="color:var(--neon-pink); font-weight:bold;">${playerName}</span>
+            <div style="font-size:10px; color:#aaa; margin-top:2px;">richiede accesso a:</div>
+            <div style="color:var(--neon-blue); font-weight:bold; letter-spacing:1px;">${gameTitle}</div>
+        </div>
+        <div class="notif-actions">
+            <button class="btn-accept">ACCETTA</button>
+            <button class="btn-reject">NEGA</button>
+        </div>
+    `;
+    
+    // Definiamo le azioni
+    const doAccept = () => { send(`ACCEPT ${gid}`); item.style.opacity="0"; setTimeout(()=>item.remove(), 300); };
+    const doReject = () => { send(`REJECT ${gid}`); item.style.opacity="0"; setTimeout(()=>item.remove(), 300); };
+
+    item.querySelector(".btn-accept").onclick = doAccept;
+    item.querySelector(".btn-reject").onclick = doReject;
+    container.appendChild(item);
+
+    // --- FIX: Se siamo nel GameHUD (schermata nera di gioco), mostriamo la richiesta lì! ---
+    const hud = document.getElementById("gameHUD");
+    if (hud.style.display !== "none") {
+        const statusText = document.getElementById("statusText");
+        statusText.innerHTML = `<div style="font-size:20px; color:#fff; margin-bottom:15px">SFIDA DA: <span style="color:var(--neon-pink)">${playerName}</span></div>`;
+        
+        // Creiamo i bottoni per l'HUD
+        const btnAcc = document.createElement("button");
+        btnAcc.innerText = "ACCETTA";
+        btnAcc.className = "btn-accept";
+        btnAcc.style.transform = "scale(1.0)"; // Li rendiamo più grandi
+        btnAcc.style.margin = "0 15px";
+        btnAcc.onclick = doAccept; // Quando accetti, il server manderà START che resetterà l'HUD
+
+        const btnRej = document.createElement("button");
+        btnRej.innerText = "RIFIUTA";
+        btnRej.className = "btn-reject";
+        btnRej.style.transform = "scale(1.0)";
+        btnRej.style.margin = "0 15px";
+        btnRej.onclick = () => { doReject(); updateHUD("ATTESA SFIDANTE...", "#aaa"); };
+
+        statusText.appendChild(btnAcc);
+        statusText.appendChild(btnRej);
+    }
+}
+        window.setName = () => { myName = document.getElementById("nameInput").value; send("NAME "+myName); };
+        window.createGame = () => send("CREATE MATRICE " + Math.floor(Math.random()*99));
+        window.leaveGame = () => { send("LEAVE"); currentGameId=-1; document.getElementById("lobbyPanel").style.display="flex"; document.getElementById("gameHUD").style.display="none"; resetBoard3D(); send("LIST"); document.getElementById("notifContent").innerHTML='<div style="color:gray; font-size:11px; text-align:center; padding-top:10px;">Nessuna richiesta...</div>'; };
+
+        connect();
+    </script>
+</body>
+</html>

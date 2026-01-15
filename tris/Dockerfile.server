@@ -1,0 +1,17 @@
+# Usa un'immagine leggera con GCC
+FROM gcc:latest
+
+# Crea cartella di lavoro
+WORKDIR /app
+
+# Copia i file sorgente
+COPY game.c game.h server.c ./
+
+# Compila il server
+RUN gcc server.c game.c -o server -pthread
+
+# Il server ascolta sulla 12345
+EXPOSE 12345
+
+# Avvia il server
+CMD ["./server"]

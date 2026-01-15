@@ -1,0 +1,19 @@
+# Usa Node.js
+FROM node:18-alpine
+
+# Crea cartella di lavoro
+WORKDIR /app
+
+# Copia package.json e installa le dipendenze
+COPY package.json package-lock.json ./
+RUN npm install
+
+# Copia il codice del bridge
+COPY Bridge.js ./
+COPY index.html ./
+
+# Il bridge ascolta la 8080 (WebSocket per il browser)
+EXPOSE 8080
+
+# Avvia il bridge
+CMD ["node", "Bridge.js"]
